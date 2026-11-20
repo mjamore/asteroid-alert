@@ -28,22 +28,33 @@ function getNasaApiKey() {
   throw new Error(`Invalid NASA API environment: ${message}`);
 }
 
-function buildNasaUrl(baseUrl, params = {}) {
+function buildNasaUrl(baseUrl, key, params = {}) {
   const url = new URL(baseUrl);
-  url.searchParams.set("api_key", getNasaApiKey());
+  url.searchParams.set("api_key", key);
   Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
   return url;
 }
 
+async function readNasaResponse(response, key) {
+  // NASA echoes the request key in its response links.
+  return JSON.parse(await response.text(), (_, value) => (
+    typeof value === "string" ? value.replaceAll(key, "[redacted]") : value
+  ));
+}
+
 async function fetchNasaData() {
+  const key = getNasaApiKey();
   const [feedResponse, lookupResponse] = await Promise.all([
-    fetch(buildNasaUrl(NASA_FEED_URL, { detailed: "true" })),
-    fetch(buildNasaUrl(NASA_LOOKUP_URL)),
+    fetch(buildNasaUrl(NASA_FEED_URL, key, { detailed: "true" })),
+    fetch(buildNasaUrl(NASA_LOOKUP_URL, key)),
   ]);
   if (!feedResponse.ok || !lookupResponse.ok) {
     throw new Error("NASA API request failed");
   }
-  const [feed, lookup] = await Promise.all([feedResponse.json(), lookupResponse.json()]);
+  const [feed, lookup] = await Promise.all([
+    readNasaResponse(feedResponse, key),
+    readNasaResponse(lookupResponse, key),
+  ]);
   return { feed, lookup };
 }
 
@@ -89,8 +100,8 @@ const server = createHttpServer(async (request, response) => {
   if (request.url?.startsWith("/api/neo-data")) {
     try {
       sendJson(response, 200, await fetchNasaData());
-    } catch (error) {
-      console.error(error);
+    } catch {
+      console.warn("NASA data unavailable");
       sendJson(response, 502, { error: "NASA data unavailable" });
     }
     return;
