@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "portless asteroid-alert --force node server.mjs",
+    "dev": "portless asteroid-alert --force env -u NASA_API_KEY python3 ../system-config/scripts/deploy/launch-vault-dev.py asteroid-alert node server.mjs",
     "build": "vite build",
     "preview": "NODE_ENV=production node server.mjs"
   },
